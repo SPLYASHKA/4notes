@@ -56,6 +56,52 @@ local tests = coroutine.create(function()
   uv.random = random
   eq("cccccccc", allocated.id)
   eq(nil, uv.fs_stat(allocated.path))
+
+  notes.setup({ root = root, id_style = "word" })
+  local function with_random(mock, fn)
+    uv.random = mock
+    local ok, result = pcall(fn)
+    uv.random = random
+    assert(ok, result)
+    return result
+  end
+
+  local function word_bytes(offsets)
+    local chunks = {}
+    for _, offset in ipairs(offsets) do
+      vim.list_extend(chunks, { "\0\0", string.char(0, offset), string.char(0, 1, 2, 3) })
+    end
+    return function(n)
+      local chunk = table.remove(chunks, 1)
+      assert(chunk and #chunk == n, "unexpected random request")
+      return chunk
+    end
+  end
+
+  for offset, id in pairs({ [0] = "acidabcd", [2] = "abacidcd", [4] = "abcdacid" }) do
+    eq(
+      id,
+      with_random(word_bytes({ offset }), function()
+        return notes.allocate({ title = "ID со словом" }).id
+      end)
+    )
+  end
+
+  write(root .. "/notes/acidabcd.md", { "# Занятый ID" })
+  with_random(word_bytes({ 0, 2 }), function()
+    vim.cmd("FourNotesCreate ID со словом")
+    eq("abacidcd", notes.current().id)
+  end)
+
+  vim.fn.mkdir(root .. "/notes/acidaaaa", "p")
+  local fallback = with_random(function(n)
+    return string.rep(n == 8 and "\3" or "\0", n)
+  end, function()
+    return notes.allocate({ title = "Запасной ID" })
+  end)
+  eq("dddddddd", fallback.id)
+  notes.setup({ root = root })
+
   eq("Сначала", notes.get("aaaaaaaa").title)
   write(root .. "/notes/setext01.md", { "Заголовок Setext", "================" })
   write(root .. "/notes/noh1here.md", { "## Не H1" })

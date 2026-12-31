@@ -178,7 +178,7 @@ local function from_link(ctx)
         end
         local title = link.label and link.label ~= "" and link.label or md.decode(link.doc)
         title = title:gsub("\\%]", "]")
-        local note = store.create(root, { title = title })
+        local note = ctx.create(root, { title = title })
         set_link(buf, row - 1, link.first, link.source, ctx.make_link(note, entries, title))
         if api.nvim_get_current_buf() == buf then
           open(note)
@@ -250,7 +250,7 @@ local function from_selection(ctx)
       note = item
     end
   end
-  note = note or store.create(root, { title = title })
+  note = note or ctx.create(root, { title = title })
   vim.cmd.normal({ args = { "\27" }, bang = true })
   set_link(buf, row, col, source, ctx.make_link(note, entries, source))
 end
@@ -262,7 +262,7 @@ function M.setup(ctx)
     guard(function(cmd)
       local root = ctx.required_root()
       local function create(title)
-        open(store.create(root, { title = title, bundle = cmd.bang }))
+        open(ctx.create(root, { title = title, bundle = cmd.bang }))
       end
       if cmd.args ~= "" then
         create(cmd.args)

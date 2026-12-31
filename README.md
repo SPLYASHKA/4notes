@@ -12,12 +12,17 @@ Add this repository to your `runtimepath` manually or with a plugin manager. 4no
 require("fournotes").setup({
   root = "~/math",  -- Optional: otherwise use the nearest parent with .marksman.toml
   normalize = true, -- Normalize wiki links when you type the closing bracket
+  id_style = "random", -- Use "word" to embed a random word in new IDs
 })
 
 vim.keymap.set("n", "<leader>nf", "<cmd>FourNotesPick<cr>")
 vim.keymap.set("n", "<leader>nl", "<cmd>FourNotesFromLink<cr>")
 vim.keymap.set("x", "<leader>nl", "<Plug>(fournotes-from-selection)")
 ```
+
+With `id_style = "word"`, each new ID starts as a random three- to five-letter word surrounded by random characters, for example `fox7k2qp`, `7kfox2qp`, or `7k2qpfox`. The ID is still eight characters long. If repeated collisions prevent a word-based ID, 4notes falls back to a fully random one. Existing IDs do not change.
+
+The bundled words come from the [Electronic Frontier Foundation’s Short Wordlist #1](https://www.eff.org/files/2016/09/08/eff_short_wordlist_1.txt), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The dice codes were stripped and the list was filtered to three- to five-letter ASCII words.
 
 The picker calls `vim.ui.select` by default. To use a different picker or load one on demand, pass a function with the same signature via `setup({ select = fn })`.
 

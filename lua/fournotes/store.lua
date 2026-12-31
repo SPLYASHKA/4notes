@@ -2,9 +2,11 @@ local md = require("fournotes.markdown")
 local uv = vim.uv
 local M = {}
 local alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+local id_length = 8
+local word_attempts = 16
 
 local function valid_id(id)
-  return type(id) == "string" and #id == 8 and id:match("^[a-z0-9]+$") ~= nil
+  return type(id) == "string" and #id == id_length and id:match("^[a-z0-9]+$") ~= nil
 end
 
 local function stat(path)
@@ -47,13 +49,29 @@ function M.root(configured, buf)
   return marker and M.canonical(vim.fs.dirname(marker)) or nil
 end
 
-local function random_id()
-  local chars = {}
-  while #chars < 8 do
-    local bytes, err = uv.random(8 - #chars)
-    if not bytes then
-      error(err, 0)
+local function random_bytes(count)
+  local bytes, err = uv.random(count)
+  if not bytes then
+    error(err, 0)
+  end
+  return bytes
+end
+
+local function random_index(count)
+  local limit = 65536 - 65536 % count
+  while true do
+    local hi, lo = random_bytes(2):byte(1, 2)
+    local value = hi * 256 + lo
+    if value < limit then
+      return value % count + 1
     end
+  end
+end
+
+local function random_chars(count)
+  local chars = {}
+  while #chars < count do
+    local bytes = random_bytes(count - #chars)
     for i = 1, #bytes do
       local byte = bytes:byte(i)
       if byte < 252 then -- rejection sampling: 252 is divisible by 36
@@ -63,6 +81,15 @@ local function random_id()
     end
   end
   return table.concat(chars)
+end
+
+local function word_id()
+  local words = require("fournotes.id_words")
+  local word = words[random_index(#words)]
+  local count = id_length - #word
+  local offset = random_index(count + 1) - 1
+  local filler = random_chars(count)
+  return filler:sub(1, offset) .. word .. filler:sub(offset + 1)
 end
 
 local function read_title(path)
@@ -140,7 +167,7 @@ function M.current(root, buf)
   end
 end
 
-function M.allocate(root, opts)
+function M.allocate(root, opts, id_style)
   local title = opts.title
   if type(title) ~= "string" or title:find("[\r\n%z]") or vim.trim(title) == "" then
     error("Нужен непустой однострочный title", 0)
@@ -155,8 +182,8 @@ function M.allocate(root, opts)
   if opts.bundle ~= nil and type(opts.bundle) ~= "boolean" then
     error("bundle должен быть boolean", 0)
   end
-  for _ = 1, 128 do
-    local id = random_id()
+  for attempt = 1, 128 do
+    local id = id_style == "word" and attempt <= word_attempts and word_id() or random_chars(id_length)
     local file, dir, nested = paths(root, id)
     if not stat(file) and not stat(dir) then
       return entry(id, title, opts.bundle and nested or file, opts.bundle == true)
@@ -165,8 +192,8 @@ function M.allocate(root, opts)
   error("Не удалось выделить свободный ID", 0)
 end
 
-function M.create(root, opts)
-  local note = M.allocate(root, opts)
+function M.create(root, opts, id_style)
+  local note = M.allocate(root, opts, id_style)
   local parent = vim.fs.dirname(note.path)
   vim.fn.mkdir(vim.fs.joinpath(root, "notes"), "p")
   if note.bundle then
